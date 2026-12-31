@@ -48,11 +48,50 @@ from apiserver.handlers.auth import (
 )
 from apiserver.handlers.acceptance import start_outbox_dispatcher
 from apiserver.handlers.features.birthdays import birthdays_handler
+from apiserver.handlers.features.events import (
+    add_event_handler,
+    delete_event_handler,
+    is_signed_up_handler,
+    list_events_handler,
+    list_signups_handler as list_event_signups_handler,
+    my_signups_handler as my_event_signups_handler,
+    signup_event_handler,
+    unsign_event_handler,
+    update_event_handler,
+)
+from apiserver.handlers.features.files import (
+    add_file_handler,
+    delete_file_handler,
+    list_files_handler,
+    update_file_handler,
+)
+from apiserver.handlers.features.focus import (
+    add_focus_handler,
+    delete_focus_handler,
+    list_focus_handler,
+    update_focus_handler,
+)
 from apiserver.handlers.features.private_kv import (
     admin_get_private_handler,
     admin_list_private_handler,
     admin_set_private_handler,
     get_private_handler,
+)
+from apiserver.handlers.features.trainings import (
+    delete_discipline_handler,
+    hard_delete_training_handler,
+    list_disciplines_handler,
+    list_sign_ups_handler as list_training_sign_ups_handler,
+    list_trainings_handler,
+    my_sign_ups_handler as my_training_sign_ups_handler,
+    resign_self_handler,
+    set_proeftraining_count_handler,
+    set_signup_unsigned_handler,
+    sign_up_handler as training_sign_up_handler,
+    unsign_self_handler,
+    update_training_handler,
+    upload_trainings_csv_handler,
+    upsert_discipline_handler,
 )
 from apiserver.private import create_private_handler, start_private_server
 from apiserver.server import (
@@ -70,6 +109,201 @@ from apiserver.tooling.command_handlers import bootstrap_admin_on_startup
 from apiserver.tooling.codes import CodeWaiter
 
 logger = logging.getLogger("apiserver.app")
+
+
+def build_feature_routes(
+    req: Request,
+    headers: dict[str, str],
+    auth_client: AuthClient,
+    store_queue: StorageQueue,
+) -> dict[str, dict[str, RouteEntry]]:
+    """Route entries for the newer feature modules (files, focus, events, trainings).
+
+    Extracted from ``handler_with_client`` to keep that function's statement
+    count manageable. Event management routes are gated by
+    ``require("member")`` and delegate to the handler for the
+    board-or-committee-tag check.
+    """
+    require_member = PermissionConfig.require("member")
+    require_admin = PermissionConfig.require("admin")
+    require_trainers = PermissionConfig.require("trainers")
+    require_bestuur = PermissionConfig.require("bestuur")
+
+    return {
+        # Files (metadata only — file bytes storage is not implemented)
+        "/members/files/": {
+            "GET": RouteEntry(lambda: list_files_handler(store_queue), require_member)
+        },
+        "/admin/files/add/": {
+            "POST": RouteEntry(
+                lambda: add_file_handler(req, store_queue), require_admin
+            )
+        },
+        "/admin/files/update/": {
+            "POST": RouteEntry(
+                lambda: update_file_handler(req, store_queue), require_admin
+            )
+        },
+        "/admin/files/delete/": {
+            "POST": RouteEntry(
+                lambda: delete_file_handler(req, store_queue), require_admin
+            )
+        },
+        # Focus
+        "/members/focus/": {
+            "GET": RouteEntry(lambda: list_focus_handler(store_queue), require_member)
+        },
+        "/admin/focus/add/": {
+            "POST": RouteEntry(
+                lambda: add_focus_handler(req, store_queue), require_admin
+            )
+        },
+        "/admin/focus/update/": {
+            "POST": RouteEntry(
+                lambda: update_focus_handler(req, store_queue), require_admin
+            )
+        },
+        "/admin/focus/delete/": {
+            "POST": RouteEntry(
+                lambda: delete_focus_handler(req, store_queue), require_admin
+            )
+        },
+        # Events
+        "/members/events/": {
+            "GET": RouteEntry(lambda: list_events_handler(store_queue), require_member)
+        },
+        "/members/events/signups/": {
+            "POST": RouteEntry(
+                lambda: list_event_signups_handler(req, store_queue), require_member
+            )
+        },
+        "/members/events/my_signups/": {
+            "GET": RouteEntry(
+                lambda: my_event_signups_handler(headers, auth_client, store_queue),
+                require_member,
+            )
+        },
+        "/members/events/is_signed_up/": {
+            "POST": RouteEntry(
+                lambda: is_signed_up_handler(req, headers, auth_client, store_queue),
+                require_member,
+            )
+        },
+        "/members/events/signup/": {
+            "POST": RouteEntry(
+                lambda: signup_event_handler(req, headers, auth_client, store_queue),
+                require_member,
+            )
+        },
+        "/members/events/unsign/": {
+            "POST": RouteEntry(
+                lambda: unsign_event_handler(req, headers, auth_client, store_queue),
+                require_member,
+            )
+        },
+        "/manage/events/add/": {
+            "POST": RouteEntry(
+                lambda: add_event_handler(req, headers, auth_client, store_queue),
+                require_member,
+            )
+        },
+        "/manage/events/update/": {
+            "POST": RouteEntry(
+                lambda: update_event_handler(req, headers, auth_client, store_queue),
+                require_member,
+            )
+        },
+        "/manage/events/delete/": {
+            "POST": RouteEntry(
+                lambda: delete_event_handler(req, headers, auth_client, store_queue),
+                require_member,
+            )
+        },
+        # Trainings — member view / signup
+        "/members/trainings/": {
+            "GET": RouteEntry(
+                lambda: list_trainings_handler(store_queue), require_member
+            )
+        },
+        "/members/trainings/disciplines/": {
+            "GET": RouteEntry(
+                lambda: list_disciplines_handler(store_queue), require_member
+            )
+        },
+        "/members/trainings/signups/": {
+            "POST": RouteEntry(
+                lambda: list_training_sign_ups_handler(req, store_queue),
+                require_member,
+            )
+        },
+        "/members/trainings/my_signups/": {
+            "GET": RouteEntry(
+                lambda: my_training_sign_ups_handler(headers, auth_client, store_queue),
+                require_member,
+            )
+        },
+        "/members/trainings/signup/": {
+            "POST": RouteEntry(
+                lambda: training_sign_up_handler(
+                    req, headers, auth_client, store_queue
+                ),
+                require_member,
+            )
+        },
+        "/members/trainings/unsign_self/": {
+            "POST": RouteEntry(
+                lambda: unsign_self_handler(req, headers, auth_client, store_queue),
+                require_member,
+            )
+        },
+        "/members/trainings/resign_self/": {
+            "POST": RouteEntry(
+                lambda: resign_self_handler(req, headers, auth_client, store_queue),
+                require_member,
+            )
+        },
+        # Trainings — trainer management
+        "/admin/trainings/upload_csv/": {
+            "POST": RouteEntry(
+                lambda: upload_trainings_csv_handler(req, store_queue),
+                require_trainers,
+            )
+        },
+        "/admin/trainings/update/": {
+            "POST": RouteEntry(
+                lambda: update_training_handler(req, store_queue), require_trainers
+            )
+        },
+        "/admin/trainings/delete/": {
+            "POST": RouteEntry(
+                lambda: hard_delete_training_handler(req, store_queue),
+                require_trainers,
+            )
+        },
+        "/admin/trainings/set_signup_unsigned/": {
+            "POST": RouteEntry(
+                lambda: set_signup_unsigned_handler(req, store_queue),
+                require_trainers,
+            )
+        },
+        "/admin/trainings/disciplines/upsert/": {
+            "POST": RouteEntry(
+                lambda: upsert_discipline_handler(req, store_queue), require_trainers
+            )
+        },
+        "/admin/trainings/disciplines/delete/": {
+            "POST": RouteEntry(
+                lambda: delete_discipline_handler(req, store_queue), require_trainers
+            )
+        },
+        # Trainings — board proeftraining slots
+        "/admin/trainings/proeftraining/set/": {
+            "POST": RouteEntry(
+                lambda: set_proeftraining_count_handler(req, store_queue),
+                require_bestuur,
+            )
+        },
+    }
 
 
 def handler_with_client(
@@ -306,6 +540,7 @@ def handler_with_client(
             )
         },
     }
+    route_table.update(build_feature_routes(req, headers, auth_client, store_queue))
 
     def add_cors(response: Response, credentials: bool = False) -> Response:
         response.headers.append(

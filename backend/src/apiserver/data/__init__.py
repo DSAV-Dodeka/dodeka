@@ -6,7 +6,17 @@ and full-reset (cmdhandler_reset).
 """
 
 from apiserver.data.features.birthdays import BIRTHDAYS_TABLE
+from apiserver.data.features.events import EVENT_SIGNUPS_TABLE, EVENTS_TABLE
+from apiserver.data.features.files import FILES_TABLE
+from apiserver.data.features.focus import FOCUS_TABLE
+from apiserver.data.features.links import LINKS_TABLE
 from apiserver.data.features.private_kv import PRIVATE_TABLE
+from apiserver.data.features.trainings import (
+    DISCIPLINES_BY_COMBO_TABLE,
+    DISCIPLINES_TABLE,
+    SIGN_UPS_TABLE,
+    TRAININGS_TABLE,
+)
 from apiserver.data.outbox import OUTBOX_TABLE
 from apiserver.data.registrations import (
     REGISTRATIONS_BY_BONDSNUMMER_TABLE,
@@ -34,4 +44,13 @@ DB_TABLES = [
     PRIVATE_TABLE,
     SYSTEM_USERS_TABLE,
     CODES_TABLE,
+    FILES_TABLE,
+    LINKS_TABLE,
+    FOCUS_TABLE,
+    EVENTS_TABLE,
+    EVENT_SIGNUPS_TABLE,
+    TRAININGS_TABLE,
+    DISCIPLINES_TABLE,
+    DISCIPLINES_BY_COMBO_TABLE,
+    SIGN_UPS_TABLE,
 ]
